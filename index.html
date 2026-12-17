@@ -92,6 +92,18 @@ button:disabled{opacity:.45;cursor:not-allowed}
 .chip{background:var(--m);color:var(--d);border-radius:20px;padding:7px 14px}.chip.on{background:var(--g);color:#fff}
 td button{padding:7px 12px}
 @media(max-width:720px){.aksi button{width:100%}.aksi .danger{margin:8px 0 0}.filter label{flex:1 1 100%}}
+#load{background:transparent;place-content:start center;padding-top:14px}
+#load div{display:flex;gap:10px;align-items:center;background:#06432d;color:#fff;padding:10px 18px;border-radius:30px;box-shadow:0 8px 24px #0004}
+#load i{width:16px;height:16px;border:3px solid #fff5;border-top-color:#fff;border-radius:50%;animation:putar .6s linear infinite}@keyframes putar{to{transform:rotate(360deg)}}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:14px}
+.pasien{background:#fff;border-radius:16px;padding:16px;box-shadow:0 4px 16px #06432d14;border-top:4px solid var(--g);display:flex;flex-direction:column;gap:12px}.pasien[hidden]{display:none}
+.pasien small{display:block;color:#587266;font-weight:400}.pasien footer{display:flex;justify-content:space-between;align-items:center;background:none;color:inherit;padding:0}
+.kepala{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:12px}
+.alur{display:flex;list-style:none;padding:0;margin:0 0 16px}.alur li{flex:1;text-align:center;font-weight:600;color:#789}.alur i{display:grid;place-items:center;width:38px;height:38px;margin:0 auto 6px;border-radius:50%;background:#dde9e3;font-style:normal}
+.alur .ok i{background:var(--g);color:#fff}.alur .now{color:var(--d)}.alur .now i{background:#fff;border:3px solid var(--g)}
+.feed{display:flex;gap:12px;align-items:center;padding:12px 0;border-bottom:1px solid var(--l)}.feed>div{flex:1;min-width:0;overflow-wrap:anywhere}.feed p{color:#587266}
+.feed time{width:46px;height:46px;border-radius:12px;background:var(--m);color:var(--g);display:flex;flex-direction:column;justify-content:center;text-align:center;font-size:12px;flex-shrink:0}.feed time b{font-size:17px}
+td select{display:inline-block;width:auto;margin:0;padding:6px}
 </style></head><body>
 <div id="root"></div><div id="load"></div>
 <footer>Aplikasi SIMCU (Sistem Informasi Medical Check-up) milik Yonasindo ini hasil dari kolaborasi antara Divisi Medical dengan Divisi IT</footer>
@@ -106,15 +118,16 @@ const JY='JY\\d{5}';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const coin=()=>`<div class="orb"><u></u><u></u><div class="card3d"><img src="${LOGO}" alt="Logo Yonasindo"></div></div>`;
-$('#load').innerHTML=coin();
+$('#load').innerHTML='<div><i></i>Memproses…</div>';
+let FRESH;
 let token=sessionStorage.getItem('t'),D,page='Dashboard',filter={grup:'Semua',isi:'Pendaftaran',mode:'semua',date:new Date().toLocaleDateString('en-CA')};
 
 async function api(action,data={}){
   $('#load').style.display='grid';
   try{
-    const r=await fetch(API,{method:'POST',body:JSON.stringify({action,token,...data})}).then(x=>x.json()).catch(()=>{throw Error('Server tidak terhubung. Periksa internet atau URL Apps Script.')});
+    const r=await fetch(API,{method:'POST',body:JSON.stringify({action,token,refresh:!['data','file','cek','cekjy','logout','lupa','register'].includes(action),...data})}).then(x=>x.json()).catch(()=>{throw Error('Server tidak terhubung. Periksa internet atau URL Apps Script.')});
     if(!r.ok){if(/^Sesi/.test(r.error)&&action!=='data')logout();throw Error(r.error)}
-    return r.data;
+    if(r.fresh)FRESH=r.fresh;return r.data;
   }finally{$('#load').style.display='none'}
 }
 const field=(label,name,attr='',val='')=>`<label>${label}<input name="${name}" value="${esc(val)}" required ${attr}></label>`;
@@ -142,12 +155,12 @@ function auth(mode='login'){
 }
 async function cek(){try{const x=await api('cek',{tiket:localStorage.getItem('tiket')});auth();$('[name=username]').value=x.username;$('[name=password]').value=x.password;alert('Disetujui. Password baru sudah terisi, tekan Masuk.')}catch(e){alert(e.message)}}
 async function load(){
-  try{D=await api('data');if(D.user.Wajib==='1')page='Pengaturan';if(OS&&D.user.Role==='siswa')OS.login(D.user.push);render()}catch(x){token=null;sessionStorage.clear();alert(x.message);auth()}
+  try{D=FRESH||await api('data');FRESH=null;sessionStorage.setItem('d',JSON.stringify(D));if(D.user.Wajib==='1')page='Pengaturan';if(OS&&D.user.Role==='siswa')OS.login(D.user.push);render()}catch(x){token=null;sessionStorage.clear();alert(x.message);auth()}
 }
 const COL=['No','Tanggal','Nomor JY','Nama Lengkap','Jenis Kelamin','Tanggal Lahir','Pilihan Medical','Nomor Telfon'];
 const LBL={JK:'Jenis Kelamin',TglLahir:'Tanggal Lahir',LPK:'Asal LPK'};
 const sel=(c,v)=>(c==='Status'||c==='Hasil'||c==='JPETS')&&v?`<span class="badge ${({Dipilih:'g',Selesai:'g',FIT:'g',Disetujui:'g',UNFIT:'r',Batal:'r',Ditolak:'r'})[v]||'y'}">${esc(v)}</span>`:(c==='Nama'||c==='Nama Lengkap')?`<span class="who"><i>${esc(String(v||'?')[0].toUpperCase())}</i>${esc(v)}</span>`:esc(v||'-');
-const table=(cols,list,action)=>list.length?`<div class="tools">${['Master Data','Pemeriksaan MCU','Hasil MCU','Laporan','Log Aktivitas','Permintaan Reset','Peserta JPETS','Pemeriksaan JPETS','Hasil JPETS'].includes(page)?'<input class="cari" type="search" placeholder="Cari data" oninput="cari(this.value)">':''}<small id="jml">${list.length} data</small></div><div class="scroll"><table><tr>${cols.map(c=>`<th>${LBL[c]||c}</th>`).join('')}${action?'<th>Aksi</th>':''}</tr>${list.map(r=>`<tr>${cols.map(c=>`<td data-l="${LBL[c]||c}">${sel(c,r[c])}</td>`).join('')}${action?`<td data-l="Aksi">${action(r)}</td>`:''}</tr>`).join('')}</table></div>`:'<p>Belum ada data.</p>';
+const table=(cols,list,action)=>list.length?`<div class="tools">${['Master Data','Pemeriksaan MCU','Hasil MCU','Laporan','Permintaan Reset','Peserta JPETS','Hasil JPETS','Kelola User'].includes(page)?'<input class="cari" type="search" placeholder="Cari data" oninput="cari(this.value)">':''}<small id="jml">${list.length} data</small></div><div class="scroll"><table><tr>${cols.map(c=>`<th>${LBL[c]||c}</th>`).join('')}${action?'<th>Aksi</th>':''}</tr>${list.map(r=>`<tr>${cols.map(c=>`<td data-l="${LBL[c]||c}">${sel(c,r[c])}</td>`).join('')}${action?`<td data-l="Aksi">${action(r)}</td>`:''}</tr>`).join('')}</table></div>`:'<p>Belum ada data.</p>';
 const box=h=>`<div class="box">${h}</div>`;
 function filtered(){
   const d=new Date(filter.date),start=new Date(d);start.setDate(d.getDate()-(d.getDay()+6)%7);
@@ -167,38 +180,39 @@ const sah=()=>!filter.medis?(alert('Isi nama penanggung jawab Divisi Medical dul
 function kop(p,judul){const w=p.internal.pageSize.getWidth();p.addImage(LOGO,'PNG',14,8,29,18);p.setFontSize(16);p.setTextColor(6,67,45);p.text('LPK YONASINDO',48,15);p.setFontSize(11);p.text(judul,48,22);p.setDrawColor(11,107,71);p.setLineWidth(1);p.line(14,30,w-14,30);p.setTextColor(0)}
 function pdf(){if(!sah())return;const d=filtered(),p=new jspdf.jsPDF('landscape');kop(p,judul());p.setFontSize(9);p.text(`${periode()}   |   Jumlah: ${d.length}   |   Dicetak: ${new Date().toLocaleString('id-ID')}`,14,37);
 p.autoTable({startY:41,head:[kol()],body:d.map(r=>kol().map(c=>r[c])),styles:{fontSize:8},headStyles:{fillColor:[11,107,71]},alternateRowStyles:{fillColor:[238,247,242]}});
-let y=p.lastAutoTable.finalY+10;if(y>155){p.addPage();y=20}p.text(NOTE,14,y);[['Admin',D.user.Nama,40],['Divisi Medical',filter.medis,210]].forEach(([j,n,x])=>{p.text(j,x,y+10);p.text('( '+n+' )',x,y+32)});p.save('Laporan_MCU.pdf')}
+let y=p.lastAutoTable.finalY+10;if(y>155){p.addPage();y=20}p.text(NOTE,14,y);[['Petugas',D.user.Nama,40],['Divisi Medical',filter.medis,210]].forEach(([j,n,x])=>{p.text(j,x,y+10);p.text('( '+n+' )',x,y+32)});p.save('Laporan_MCU.pdf')}
 async function excel(){if(!sah())return;const d=filtered(),wb=new ExcelJS.Workbook(),ws=wb.addWorksheet('Laporan MCU',{pageSetup:{orientation:'landscape',fitToPage:true,fitToHeight:0}});
 ws.columns=[6,14,13,28,15,15,17,17].map(width=>({width}));ws.addImage(wb.addImage({base64:LOGO,extension:'png'}),{tl:{col:0,row:0},ext:{width:97,height:60}});
 ['LPK YONASINDO',judul(),periode()].forEach((t,i)=>{const c=ws.getCell('C'+(i+1));c.value=t;c.font={bold:i<2,size:i?11:16,color:{argb:'FF06432D'}}});
 ws.addRow([]);const line={style:'thin',color:{argb:'FFCFE3D8'}},style=(row,head)=>row.eachCell(c=>{c.border={top:line,bottom:line,left:line,right:line};if(head){c.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FF0B6B47'}};c.font={bold:true,color:{argb:'FFFFFFFF'}}}});
 ws.getRow(5).values=kol();style(ws.getRow(5),true);d.forEach(r=>style(ws.addRow(kol().map(c=>r[c]))));
-ws.addRow([]);ws.addRow([NOTE]);ws.addRow([]);ws.addRow(['',"Admin",'','','',"Divisi Medical"]);ws.addRow([]);ws.addRow([]);ws.addRow(['',D.user.Nama,'','','',filter.medis]);
+ws.addRow([]);ws.addRow([NOTE]);ws.addRow([]);ws.addRow(['',"Petugas",'','','',"Divisi Medical"]);ws.addRow([]);ws.addRow([]);ws.addRow(['',D.user.Nama,'','','',filter.medis]);
 const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([await wb.xlsx.writeBuffer()]));a.download='Laporan_MCU.xlsx';a.click()}
-function edit(no){
-  const r=D.mcu.find(x=>x.No===no),s=r.Status,done=s==='Selesai',n=done?4:r.Hasil?3:s==='Diperiksa'?2:s==='Dijadwalkan'?1:0,arg=`'${esc(no)}'`;
-  let h=`<h3>${done?'Edit data: ':''}${esc(r['Nama Lengkap'])}, ${esc(r['Pilihan Medical'])}</h3>`,btn='';
-  if(!done&&s!=='Batal')h+=`<ol class="steps">${['1. Jadwal','2. Diperiksa','3. Hasil','4. Upload PDF'].map((t,i)=>`<li class="${i<n?'ok':''}">${t}</li>`).join('')}</ol>`;
-  if(s==='Batal')h+='<p>Pendaftaran ini dibatalkan.</p>';
-  else{
-    if(n<2){h+=form(field('Tanggal pemeriksaan','tanggal',`type="date" min="${new Date().toLocaleDateString('en-CA')}"`,r.Tanggal),'Simpan',v=>tahap(no,'jadwal',v));btn='<button form="f">Simpan jadwal</button>'}
-    else{h+=form(select('Hasil','hasil',['FIT','FIT dengan catatan','UNFIT'],r.Hasil)+`<label>Catatan dokter<textarea name="catatan">${esc(r.Catatan)}</textarea></label>`,'Simpan',v=>tahap(no,'hasil',v));btn=`<button form="f">${done?'Simpan perubahan':'Simpan hasil'}</button>`}
-    if(n>=3)h+=`<label class="upload">${done?'Ganti file PDF hasil':'Upload PDF hasil'} (maks. 5 MB)<input type="file" accept="application/pdf" onchange="kirimPdf(${arg},this.files[0])"></label>`;
-    if(n===1)btn+=`<button type="button" onclick="tahap(${arg},'periksa')">Tandai sudah diperiksa</button>`;
+function edit(no){sf.cur=no;render();scrollTo(0,0)}
+function detail(no){
+  const r=D.mcu.find(x=>x.No===no),s=r.Status,done=s==='Selesai',n=done?3:s==='Diperiksa'?2:s==='Dijadwalkan'?1:0,arg=`'${esc(no)}'`;
+  let h='',btn='';
+  if(s==='Batal')h='<p>Pendaftaran ini dibatalkan.</p>';
+  else if(n<2){h=`<h3>${n?'Langkah 2: Pemeriksaan':'Langkah 1: Tentukan jadwal'}</h3>`+form(field('Tanggal pemeriksaan','tanggal',`type="date" min="${new Date().toLocaleDateString('en-CA')}"`,r.Tanggal),'Simpan',v=>tahap(no,'jadwal',v));
+    btn=n?`<button type="button" onclick="tahap(${arg},'periksa')">Tandai sudah diperiksa</button><button form="f" class="alt">Ubah jadwal</button>`:'<button form="f">Simpan jadwal</button>'}
+  else{h=`<h3>${done?'Pemeriksaan selesai':'Langkah 3: Isi hasil'}</h3>`+form(select('Hasil','hasil',['FIT','FIT dengan catatan','UNFIT'],r.Hasil)+`<label>Catatan dokter<textarea name="catatan" rows="4">${esc(r.Catatan)}</textarea></label>`,'Simpan',v=>tahap(no,'hasil',v));
+    btn=`<button form="f">${done?'Simpan perubahan':'Simpan hasil dan selesaikan'}</button>`;
+    if(done)h+=`<label class="upload">Dokumen PDF (opsional, bisa menyusul, maks. 5 MB)${r.File?' · sudah terunggah, pilih file untuk mengganti':''}<input type="file" accept="application/pdf" onchange="kirimPdf(${arg},this.files[0])"></label>`;
   }
-  btn+=`<button type="button" class="alt" onclick="$('#edit').innerHTML=''">Tutup</button>`;
   if(!done&&s!=='Batal')btn+=`<button type="button" class="danger" onclick="confirm('Batalkan pendaftaran ini?')&&tahap(${arg},'batal')">Batalkan pendaftaran</button>`;
-  $('#edit').innerHTML=box(h+`<div class="aksi">${btn}</div>`);$('#edit').scrollIntoView();
+  return `<button class="alt" onclick="setf('cur','')">← Kembali ke daftar</button><div class="hero kepala"><div><h2>${esc(r['Nama Lengkap'])}</h2><p>${esc(r['Nomor JY'])} · ${esc(r['Pilihan Medical'])}</p></div>${sel('Status',s)}</div><div class="stats">${['Jenis Kelamin','Tanggal Lahir','Nomor Telfon','Asal LPK','Tanggal'].map(k=>`<div><small>${k==='Tanggal'?'Jadwal periksa':k}</small><br><b>${esc(r[k]||'-')}</b></div>`).join('')}</div><ol class="alur">${['Jadwal','Pemeriksaan','Hasil'].map((t,i)=>`<li class="${i<n?'ok':i===n?'now':''}"><i>${i<n?'✓':i+1}</i>${t}</li>`).join('')}</ol>`+box(h+(btn?`<div class="aksi">${btn}</div>`:''));
 }
-async function tahap(no,step,data={}){try{await api('tahap',{no,step,...data});await load();if(step==='pdf'){$('#edit').innerHTML=box('<b>✓ Selesai.</b> PDF hasil tersimpan dan siswa diberi tahu.');$('#edit').scrollIntoView()}else edit(no)}catch(e){alert(e.message)}}
+async function tahap(no,step,data={}){try{await api('tahap',{no,step,...data});await load()}catch(e){alert(e.message)}}
 function kirimPdf(no,f){if(!f)return;if(f.size>5e6)return alert('PDF maksimal 5 MB');const x=new FileReader();x.onload=()=>tahap(no,'pdf',{isi:x.result.split(',')[1]});x.readAsDataURL(f)}
+async function kelolaUser(a,username,x={}){if(a==='userHapus'&&!confirm('Hapus user '+username+'?'))return;if(a==='userSandi'){const p=prompt('Password sementara (min. 8, huruf dan angka)');if(!p)return;x={password:p}}try{await api(a,{username,...x});await load()}catch(e){alert(e.message);render()}}
+const info=()=>`<div class="grid">${box('<h3>Pengumuman</h3>'+(D.news.slice(0,4).map(n=>{const d=new Date(n.Tanggal);return `<div class="feed"><time><b>${d.getDate()||'-'}</b>${d.toLocaleDateString('id-ID',{month:'short'})}</time><div><b>${n.Pin==='1'?'📌 ':''}${esc(n.Judul||'Pengumuman')}</b><p>${esc(n.Isi)}</p></div></div>`}).join('')||'<p>Belum ada pengumuman.</p>'))}${box('<h3>Pendaftaran terbaru</h3>'+(D.mcu.slice(-6).reverse().map(r=>`<div class="feed"><time><b>${esc(r['Nama Lengkap'][0])}</b></time><div><b>${esc(r['Nama Lengkap'])}</b><p>${esc(r['Pilihan Medical'])}</p></div>${sel('Status',r.Status)}</div>`).join('')||'<p>Belum ada pendaftaran.</p>'))}</div>`;
 async function jpets(username,pilih){try{await api('jpets',{username,pilih});await load()}catch(e){alert(e.message)}}
 async function hapus(username){if(prompt('Akun, riwayat, dan PDF siswa akan dihapus. Ketik '+username+' untuk konfirmasi')!==username)return;try{await api('hapusSiswa',{username});await load()}catch(e){alert(e.message)}}
 const item=(n,adm)=>`<article class="news ${n.Pin==='1'?'pin':''}"><h4>${n.Pin==='1'?'📌 ':''}${esc(n.Judul||'Pengumuman')}</h4><small>${esc(n.Tanggal)}</small><p>${esc(n.Isi)}</p>${adm?`<div class="row"><button class="alt" onclick="kelola('pin',${n._row})">${n.Pin==='1'?'Lepas pin':'Pin'}</button><button class="alt" onclick="kelola('hapus',${n._row})">Hapus</button></div>`:''}</article>`;
 const notes=()=>D.news.map(n=>item(n)).join('')+D.mcu.slice().reverse().map(r=>`<p class="row">${esc(r['Pilihan Medical'])} (jadwal: ${esc(r.Tanggal||'menunggu admin')}): ${sel('Status',r.Status)}</p>`).join('')||'Belum ada notifikasi.';
 async function kelola(a,row){if(a==='hapus'&&!confirm('Hapus pengumuman ini?'))return;try{await api(a,{row,isi:D.news.find(n=>n._row===row).Isi});await load()}catch(e){alert(e.message)}}
 function go(p){sf={};page=D.user.Wajib==='1'?'Pengaturan':p;render()}
-const cari=q=>{let n=0;document.querySelectorAll('main table tr').forEach((t,i)=>{if(i){t.hidden=!t.textContent.toLowerCase().includes(q.toLowerCase());n+=!t.hidden}});$('#jml').textContent=n+' data'};
+const cari=q=>{let n=0;document.querySelectorAll('.pasien').forEach(c=>{c.hidden=!c.textContent.toLowerCase().includes(q.toLowerCase());n+=!c.hidden});document.querySelectorAll('main table tr').forEach((t,i)=>{if(i){t.hidden=!t.textContent.toLowerCase().includes(q.toLowerCase());n+=!t.hidden}});$('#jml').textContent=n+' data'};
 async function unduh(no){try{const x=await api('file',{no}),a=document.createElement('a');a.href='data:application/pdf;base64,'+x.isi;a.download=x.nama;a.click()}catch(e){alert(e.message)}}
 async function putus(tiket,setuju){if(!confirm(setuju?'Sudah pastikan ini benar siswanya?':'Tolak permintaan?'))return;try{const tel=D.resets.find(r=>r.Tiket===tiket).Telepon,pw=await api('putuskan',{tiket,setuju});await load();if(pw)$('main').insertAdjacentHTML('afterbegin',box(`Password sementara: <b>${pw}</b>. <a target="_blank" rel="noopener" href="https://wa.me/62${esc(tel.slice(1))}?text=${encodeURIComponent('Password sementara SIMCU: '+pw)}">Kirim lewat WhatsApp</a>`))}catch(e){alert(e.message)}}
 function kartu(no){const r=D.mcu.find(x=>x.No===no),p=new jspdf.jsPDF({format:'a5'});
@@ -214,29 +228,31 @@ function stats(){const m=D.mcu,n=(k,v)=>m.filter(r=>r[k]===v).length,now=new Dat
   return `<div class="grid">${bars('Jenis pemeriksaan',['MCU PRA','MCU FULL','MCU AKHIR','MCU LAINNYA','JPETS'].map(v=>[v,n('Pilihan Medical',v)]))}${bars('Tren 6 bulan',months)}${box(`<h3>Hasil kelayakan</h3><div class="donut" style="background:${res.some(x=>x[1])?`conic-gradient(#0b8a55 ${a}%,#e5a823 0 ${b}%,#c0392b 0)`:'#dde9e3'}"></div>`+res.map((x,i)=>`<p><i class="dot" style="background:${['#0b8a55','#e5a823','#c0392b'][i]}"></i>${x[0]}: <b>${x[1]}</b></p>`).join(''))}</div>`}
 const hero=u=>`<div class="hero"><h2>Halo, ${esc(u.Nama)}</h2><p>${new Date().toLocaleDateString('id-ID',{dateStyle:'full'})}</p></div>`;
 const steps=(u,m)=>`<ol class="steps">${[['Biodata',u.JK&&u.Alamat],['Daftar MCU',m.length],['Diperiksa',m.some(r=>['Diperiksa','Selesai'].includes(r.Status))],['Hasil keluar',m.some(r=>r.Status==='Selesai')]].map(x=>`<li class="${x[1]?'ok':''}">${x[0]}</li>`).join('')}</ol>`;
-const ICON={'Peserta JPETS':'M9 11a4 4 0 100-8 4 4 0 000 8zM2 21c1-8 13-8 14 0M16 11l2 2 4-4','Pemeriksaan JPETS':'M12 3v9M9 8c-7 2-7 13-4 13s5-2 4-9zM15 8c7 2 7 13 4 13s-5-2-4-9z','Hasil JPETS':'M6 3h9l4 4v14H6zM9 13l2 2 4-4',Dashboard:'M3 11l9-8 9 8v10H3z','Master Data':'M4 5h16M4 12h16M4 19h16','Pemeriksaan MCU':'M3 12h4l3-8 4 16 3-8h4','Hasil MCU':'M6 3h9l4 4v14H6zM9 13l2 2 4-4',Laporan:'M5 20V10M12 20V4M19 20v-7','Profil Saya':'M12 12a4 4 0 100-8 4 4 0 000 8zM4 21c1-8 15-8 16 0','Daftar MCU':'M12 4v16M4 12h16','Daftar JPETS':'M12 3v9M9 8c-7 2-7 13-4 13s5-2 4-9zM15 8c7 2 7 13 4 13s-5-2-4-9z','Riwayat MCU':'M12 7v5l4 2M12 3a9 9 0 100 18 9 9 0 000-18z',Notifikasi:'M6 17V10a6 6 0 0112 0v7H4h16M10 21h4',Pengaturan:'M4 7h16M4 17h16M9 4v6M15 14v6'};
+const ICON={'Kelola User':'M12 3l8 3v6c0 5-4 8-8 9-4-1-8-4-8-9V6z','Peserta JPETS':'M9 11a4 4 0 100-8 4 4 0 000 8zM2 21c1-8 13-8 14 0M16 11l2 2 4-4','Pemeriksaan JPETS':'M12 3v9M9 8c-7 2-7 13-4 13s5-2 4-9zM15 8c7 2 7 13 4 13s-5-2-4-9z','Hasil JPETS':'M6 3h9l4 4v14H6zM9 13l2 2 4-4',Dashboard:'M3 11l9-8 9 8v10H3z','Master Data':'M4 5h16M4 12h16M4 19h16','Pemeriksaan MCU':'M3 12h4l3-8 4 16 3-8h4','Hasil MCU':'M6 3h9l4 4v14H6zM9 13l2 2 4-4',Laporan:'M5 20V10M12 20V4M19 20v-7','Profil Saya':'M12 12a4 4 0 100-8 4 4 0 000 8zM4 21c1-8 15-8 16 0','Daftar MCU':'M12 4v16M4 12h16','Daftar JPETS':'M12 3v9M9 8c-7 2-7 13-4 13s5-2 4-9zM15 8c7 2 7 13 4 13s-5-2-4-9z','Riwayat MCU':'M12 7v5l4 2M12 3a9 9 0 100 18 9 9 0 000-18z',Notifikasi:'M6 17V10a6 6 0 0112 0v7H4h16M10 21h4',Pengaturan:'M4 7h16M4 17h16M9 4v6M15 14v6'};
 function render(){
-  const u=D.user,adm=u.Role==='admin',m=D.mcu;
-  const menu=adm?['Dashboard','Master Data','Pemeriksaan MCU','Hasil MCU','Peserta JPETS','Pemeriksaan JPETS','Hasil JPETS','Laporan','Pengumuman','Panduan MCU','Permintaan Reset','Log Aktivitas','Pengaturan']:['Dashboard','Profil Saya','Daftar MCU','Daftar JPETS','Hasil MCU','Riwayat MCU','Notifikasi','Panduan MCU','Pengaturan'];
+  const u=D.user,adm=u.Role!=='siswa',m=D.mcu;
+  const all=['Dashboard','Master Data','Pemeriksaan MCU','Hasil MCU','Peserta JPETS','Pemeriksaan JPETS','Hasil JPETS','Laporan','Pengumuman','Panduan MCU','Permintaan Reset','Log Aktivitas','Kelola User','Pengaturan'];
+  const menu=u.Role==='admin'?all:u.Role==='staff'?all.filter(x=>x!=='Kelola User'):u.Role==='viewer'?['Hasil MCU','Hasil JPETS','Laporan','Pengaturan']:['Dashboard','Profil Saya','Daftar MCU','Daftar JPETS','Hasil MCU','Riwayat MCU','Notifikasi','Panduan MCU','Pengaturan'];
+  if(!menu.includes(page))page=menu[0];
   const complete=u.JK&&u.TglLahir&&u.Alamat&&u.LPK;
   const count=s=>m.filter(r=>r.Status===s).length;
   let h='';
   const edits=r=>`<button class="alt" onclick="edit('${esc(r.No)}')">Proses</button>`;
-  if(page==='Dashboard')h=hero(u)+(adm?'':steps(u,m)+'<p class="row"><button onclick="aktifkan()">🔔 Aktifkan notifikasi HP</button></p>')+`<div class="stats">${[[adm?'Siswa terdaftar':'Pendaftaran saya',adm?D.students.length:m.length],['Menunggu',count('Menunggu')],['Dijadwalkan',count('Dijadwalkan')],['Selesai',count('Selesai')]].map(x=>`<div>${x[0]}<strong>${x[1]}</strong></div>`).join('')}</div>`+(!adm&&!complete?box('Biodata belum lengkap. <a onclick="go(\'Profil Saya\')">Lengkapi sekarang</a> agar bisa daftar MCU.'):'')+(adm?stats():'')+box('<h3>Informasi terbaru</h3>'+notes());
+  if(page==='Dashboard')h=hero(u)+(adm?'':steps(u,m)+'<p class="row"><button onclick="aktifkan()">🔔 Aktifkan notifikasi HP</button></p>')+`<div class="stats">${[[adm?'Siswa terdaftar':'Pendaftaran saya',adm?D.students.length:m.length],['Menunggu',count('Menunggu')],['Dijadwalkan',count('Dijadwalkan')],['Selesai',count('Selesai')]].map(x=>`<div>${x[0]}<strong>${x[1]}</strong></div>`).join('')}</div>`+(!adm&&!complete?box('Biodata belum lengkap. <a onclick="go(\'Profil Saya\')">Lengkapi sekarang</a> agar bisa daftar MCU.'):'')+(adm?stats()+info():box('<h3>Informasi terbaru</h3>'+notes()));
   if(page==='Master Data')h=box(table(['Username','Nama','JK','TglLahir','Telepon','Email','Alamat','LPK'],D.students,r=>`<button class="alt" onclick="hapus('${esc(r.Username)}')">Hapus</button>`));
   if(page==='Peserta JPETS'){
     const list=D.students.map(x=>({...x,JPETS:x.JPETS==='1'?'Dipilih':'Belum'})).filter(x=>!sf.peserta||x.JPETS===sf.peserta);
     h=box('<p class="row">Hanya siswa berstatus Dipilih yang bisa mengisi Daftar JPETS.</p><div class="filter">'+pilih('Status peserta','peserta',['Dipilih','Belum'])+'</div>'+table(['Username','Nama','LPK','Telepon','JPETS'],list,r=>`<button class="${r.JPETS==='Dipilih'?'alt':''}" onclick="jpets('${esc(r.Username)}',${r.JPETS!=='Dipilih'})">${r.JPETS==='Dipilih'?'Batalkan':'Pilih'}</button>`));
   }
   if(adm&&(page==='Pemeriksaan MCU'||page==='Pemeriksaan JPETS')){
-    const j=page.endsWith('JPETS'),all=m.filter(r=>isJ(r)===j);
-    const list=all.filter(r=>(!sf.status||r.Status===sf.status)&&(j||!sf.jenis||r['Pilihan Medical']===sf.jenis)&&(!sf.tgl||r.Tanggal===sf.tgl));
-    const chips=['','Menunggu','Dijadwalkan','Diperiksa','Selesai','Batal'].map(s=>`<button class="chip ${(sf.status||'')===s?'on':''}" onclick="setf('status','${s}')">${s||'Semua'} <b>${all.filter(r=>!s||r.Status===s).length}</b></button>`).join('');
-    h='<div id="edit"></div>'+box(`<div class="filter">${chips}</div><div class="filter">${j?'':pilih('Jenis MCU','jenis',['MCU PRA','MCU FULL','MCU AKHIR','MCU LAINNYA'])}<label>Tanggal periksa<input type="date" value="${sf.tgl||''}" onchange="setf('tgl',this.value)"></label><button class="alt" onclick="sf={};render()">Reset filter</button></div>`+table([...COL,'Status'],list,aksi));
+    const j=page.endsWith('JPETS'),src=m.filter(r=>isJ(r)===j);
+    const list=src.filter(r=>(!sf.status||r.Status===sf.status)&&(j||!sf.jenis||r['Pilihan Medical']===sf.jenis)&&(!sf.tgl||r.Tanggal===sf.tgl));
+    const chips=['','Menunggu','Dijadwalkan','Diperiksa','Selesai','Batal'].map(s=>`<button class="chip ${(sf.status||'')===s?'on':''}" onclick="setf('status','${s}')">${s||'Semua'} <b>${src.filter(r=>!s||r.Status===s).length}</b></button>`).join('');
+    h=box(`<div class="filter">${chips}</div><div class="filter"><label>Cari<input type="search" placeholder="Nama atau nomor JY" oninput="cari(this.value)"></label>${j?'':pilih('Jenis MCU','jenis',['MCU PRA','MCU FULL','MCU AKHIR','MCU LAINNYA'])}<label>Tanggal periksa<input type="date" value="${sf.tgl||''}" onchange="setf('tgl',this.value)"></label><button class="alt" onclick="sf={};render()">Reset</button></div><small id="jml">${list.length} data</small>`)+`<div class="cards">${list.map(r=>`<article class="pasien"><div class="who"><i>${esc(r['Nama Lengkap'][0])}</i><div>${esc(r['Nama Lengkap'])}<small>${esc(r['Nomor JY'])}</small></div></div><p>${esc(r['Pilihan Medical'])}<br><small>Jadwal: ${esc(r.Tanggal||'belum ditentukan')}</small></p><footer>${sel('Status',r.Status)}${aksi(r)}</footer></article>`).join('')||'<p>Tidak ada data.</p>'}</div>`;
   }
   if(page==='Hasil MCU'||page==='Hasil JPETS'){
     const j=page.endsWith('JPETS'),list=m.filter(r=>r.Status==='Selesai'&&(!adm||isJ(r)===j)&&(!sf.hasil||r.Hasil===sf.hasil));
-    h='<div id="edit"></div>'+box('<div class="filter">'+pilih('Hasil','hasil',['FIT','FIT dengan catatan','UNFIT'])+'</div>'+table(['Tanggal','Nomor JY','Nama Lengkap','Pilihan Medical','Status','Hasil','Catatan'],list,r=>(adm?aksi(r):'')+(r.File?` <button onclick="unduh('${esc(r.No)}')">Unduh PDF</button>`:'')));
+    h='<div id="edit"></div>'+box('<div class="filter">'+pilih('Hasil','hasil',['FIT','FIT dengan catatan','UNFIT'])+'</div>'+table(['Tanggal','Nomor JY','Nama Lengkap','Pilihan Medical','Status','Hasil','Catatan'],list,r=>(adm&&u.Role!=='viewer'?aksi(r):'')+(r.File?` <button onclick="unduh('${esc(r.No)}')">Unduh PDF</button>`:'')));
   }
   if(page==='Riwayat MCU')h=box(table(['Tanggal','Pilihan Medical','Status','Hasil'],m,r=>`<button class="alt" onclick="kartu('${esc(r.No)}')">Kartu</button>`));
   if(page==='Notifikasi')h=box(notes());
@@ -250,14 +266,19 @@ function render(){
   }
   if(page==='Pengumuman')h=box('<h3>Buat pengumuman</h3>'+form(field('Judul','judul','maxlength="100"')+'<label>Isi<textarea name="isi" rows="4" maxlength="2000" required></textarea></label><label><input type="checkbox" name="pin" style="display:inline;width:auto"> Pin di paling atas</label>','Kirim pengumuman',async v=>{await api('umumkan',v);await load()}))+box(D.news.map(n=>item(n,true)).join('')||'Belum ada pengumuman.');
   if(page==='Permintaan Reset')h=box(table(['Tanggal','Username','Nama','Telepon','Status'],D.resets,r=>r.Status==='Menunggu'?`<button onclick="putus('${esc(r.Tiket)}',true)">Setujui</button> <button class="alt" onclick="putus('${esc(r.Tiket)}',false)">Tolak</button>`:''));
-  if(page==='Log Aktivitas')h=box(table(['Waktu','Username','Aktivitas'],D.logs));
+  if(page==='Log Aktivitas'){
+    const f=D.logs.filter(l=>!sf.q||(l.Waktu+l.Username+l.Aktivitas).toLowerCase().includes(sf.q.toLowerCase())),tot=Math.max(1,Math.ceil(f.length/50)),hal=Math.min(sf.hal||1,tot);
+    h=box(`<div class="filter"><label>Cari (tekan Enter)<input type="search" value="${esc(sf.q||'')}" onchange="sf.hal=1;setf('q',this.value)"></label></div>`+table(['Waktu','Username','Aktivitas'],f.slice((hal-1)*50,hal*50))+`<div class="filter" style="margin-top:12px">${Array.from({length:tot},(_,i)=>`<button class="chip ${i+1===hal?'on':''}" onclick="setf('hal',${i+1})">${i+1}</button>`).join('')}<small>Total ${f.length} aktivitas</small></div>`);
+  }
+  if(page==='Kelola User')h=box('<h3>Tambah user</h3>'+form(field('Username','username')+field('Nama lengkap','nama')+select('Peran','role',['staff','viewer','admin'])+pass('Password awal')+show,'Tambah user',async v=>{await api('userTambah',v);await load()}))+box(table(['Username','Nama','Role'],D.users,r=>{const a=`'${esc(r.Username)}'`;return r.Username===u.Username?'Akun Anda':(r.Role==='siswa'?'':`<select aria-label="Peran" onchange="kelolaUser('userRole',${a},{role:this.value})">${['admin','staff','viewer'].map(o=>`<option ${o===r.Role?'selected':''}>${o}</option>`).join('')}</select> <button class="alt" onclick="kelolaUser('userHapus',${a})">Hapus</button> `)+`<button class="alt" onclick="kelolaUser('userSandi',${a})">Reset password</button>`}));
   if(page==='Panduan MCU')h=adm?box(form(`<label>Isi panduan (satu poin per baris)<textarea name="isi" rows="10" maxlength="3000" required>${esc(D.panduan)}</textarea></label>`,'Simpan panduan',async v=>{await api('panduan',v);alert('Panduan tersimpan');await load()})):box('<h3>Persiapan sebelum MCU</h3><ul>'+D.panduan.split('\n').filter(x=>x.trim()).map(x=>`<li>${esc(x)}</li>`).join('')+'</ul>');
   if(page==='Pengaturan')h=box((u.Wajib==='1'?'<p class="row"><b>Anda memakai password sementara. Ganti sekarang.</b></p>':'')+'<h3>Ganti password</h3>'+form(pass('Password lama','old')+pass2('Password baru')+show,'Ganti password',async v=>{await api('password',v);alert('Password diganti, silakan login ulang');logout()}));
+  if(adm&&sf.cur&&D.mcu.some(r=>r.No===sf.cur))h=detail(sf.cur);
   const nb=adm?D.resets.filter(r=>r.Status==='Menunggu').length:0;
   $('#root').innerHTML=`<div class="app"><header><button aria-label="Buka menu" onclick="document.body.classList.toggle('open')">☰</button><b>SIMCU YONASINDO</b></header><div class="shade" onclick="document.body.classList.remove('open')"></div><nav><b><img src="${LOGO}" alt=""><span>SIMCU YONASINDO</span></b>${menu.map(x=>`<button class="${x===page?'on':''}" onclick="go('${x}')"><svg viewBox="0 0 24 24"><path d="${ICON[x]||ICON['Riwayat MCU']}"/></svg>${x}${x==='Permintaan Reset'&&nb?` (${nb})`:''}</button>`).join('')}<button onclick="logout()">Keluar</button></nav><main><h1>${page}</h1>${h}</main></div>`;
   document.body.classList.remove('open');
 }
 function logout(){if(OS)OS.logout();if(token)fetch(API,{method:'POST',body:JSON.stringify({action:'logout',token})}).catch(()=>{});D=null;token=null;page='Dashboard';sessionStorage.clear();auth()}
 let idle;['click','keydown','touchstart'].forEach(e=>addEventListener(e,()=>{clearTimeout(idle);idle=setTimeout(()=>token&&logout(),9e5)}));
-token?load():auth();
+if(token){const c=sessionStorage.getItem('d');if(c){D=JSON.parse(c);render()}load()}else auth();
 </script></body></html>
